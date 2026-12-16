@@ -1,4 +1,6 @@
 .env
+.dev.vars
+.wrangler/
 *.pem
 *.key
 node_modules/

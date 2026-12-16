@@ -1,0 +1,22 @@
+name = "live-qr"
+main = "src/worker.js"
+compatibility_date = "2026-01-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+[[durable_objects.bindings]]
+name = "RELAY_ROOM"
+class_name = "RelayRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RelayRoom"]
+
+[vars]
+MAX_TEXT_LENGTH = "2000"
+MAX_VIEWERS = "50"
+PUSH_RATE_LIMIT = "5"
+POLL_RATE_LIMIT = "300"
+AUTH_FAIL_LIMIT = "30"
