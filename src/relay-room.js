@@ -129,7 +129,7 @@ export class RelayRoom {
         });
       }
 
-      if (p === '/api/push' || p === '/api/poll') {
+      if (p === '/api/push' || p === '/api/poll' || p === '/api/clear') {
         if (!cfg.secret) {
           return jsonResponse(503, {
             error: 'SECRET_NOT_CONFIGURED',
@@ -145,6 +145,31 @@ export class RelayRoom {
           }
           return jsonResponse(403, { error: 'UNAUTHORIZED', message: '密钥校验失败' });
         }
+      }
+
+      if (request.method === 'POST' && p === '/api/clear') {
+        if (!this._allowPush(cfg.pushPerSec)) {
+          return jsonResponse(429, { error: 'RATE_LIMITED', message: '操作过于频繁' });
+        }
+
+        this.state.seq += 1;
+        this.state.iv = '';
+        this.state.ct = '';
+        this.state.at = Date.now();
+        await this.ctx?.storage?.put?.('state', { ...this.state });
+
+        const viewers = this.pollers.size;
+        const snapshot = {
+          ok: true,
+          seq: this.state.seq,
+          iv: '',
+          ct: '',
+          at: this.state.at,
+          cleared: true,
+          viewers,
+        };
+        this._flushPollers(snapshot);
+        return jsonResponse(200, { ok: true, seq: this.state.seq, cleared: true, viewers });
       }
 
       if (request.method === 'POST' && p === '/api/push') {

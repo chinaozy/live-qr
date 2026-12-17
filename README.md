@@ -2,22 +2,13 @@
 
 面向少数人私密使用的零外部服务依赖工具：无需房间号、全程 **AES-256-GCM 端到端加密**，部署在 **Cloudflare Workers + Durable Objects** 上，中转节点只存储并转发密文，连扫码入口二维码和实时渲染都在浏览器本地完成。
 
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/chinaozy/live-qr)
+
 ## 架构说明
 
 - **Workers 入口（[`src/worker.js`](./src/worker.js)）**：直接返回内联 HTML 单页应用（`/` 观看端与 `/u` 上传端），并将 API 请求路由到全局唯一的 Durable Object。
 - **Durable Object（[`src/relay-room.js`](./src/relay-room.js) `RelayRoom`）**：使用 SQLite-backed Durable Object（同时兼容 Cloudflare Workers Free 与 Paid 方案）维护全局单槽位密文状态与即时唤醒长轮询队列，并持久化 `seq` 与最新密文。
 - **静态资源（[`public/vendor/jsQR.js`](./public/vendor/jsQR.js)）**：通过 Workers Static Assets 托管离线解码库，配合 [`public/_headers`](./public/_headers) 设置缓存策略。
-
-## 核心特点
-
-- **端到端加密（E2EE）**：
-  - 共享密钥仅通过 URL Fragment（`#k=<密钥>`）在设备间传递，**不会发送给任何服务器或代理日志**。
-  - 浏览器本地派生两把互不反推的密钥：鉴权头 `x-auth`（服务端校验拦截未授权访问）和 `AES-256-GCM` 内容加密密钥（永不离开浏览器）。
-  - 所有二维码均在浏览器本地使用内联纯 JS 编码器渲染，绝不回传明文。
-- **极简界面、零多余功能**：去掉房间号、历史记录、提示音与复杂菜单，只保留「观看大屏」与「上传投送」。
-- **即时唤醒长轮询**：基于 Durable Object 内存轮询队列，推送到达立即唤醒所有在线观看端。
-- **远距离识码 + 移动端全兼容**：HTTPS 下支持原生硬件 `BarcodeDetector` + 离线 [`public/vendor/jsQR.js`](./public/vendor/jsQR.js) 实时连扫，支持 `1x–5x` 变焦、投影反光对比度增强、多尺度自动抓小码、原生拍照识码、相册/截图识码与 Ctrl+V 粘贴截图。
-- **接收端微信自动跳转与长按识码**：接收端（`/`）直接渲染高清 PNG 二维码（微信内置浏览器中可长按/右键直接识别小程序码等），并支持「收到新码后自动打开」开关与「💬 立即打开 / 跳转微信」按钮——在微信内打开接收端时，收到新码会自动直接跳进目标网页；在外部浏览器中则自动复制链接并唤起微信 App。
 
 ## 快速开始
 

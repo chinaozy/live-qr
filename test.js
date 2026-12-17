@@ -242,11 +242,11 @@ async function testE2eeWorkerAndDurableObject() {
   const scriptMatch = uploadBody.match(/<script>\s*([\s\S]*?)<\/script>/);
   assert.ok(scriptMatch && scriptMatch[1], '未找到内联前端脚本');
   new Function(scriptMatch[1]);
-  for (const kw of ['autoOpenCheck', 'openTargetBtn', 'renderQrPngDataUrl', 'weixin://', 'wxaurl\\.cn', 'MicroMessenger', 'zoomRange', 'zoomBar', 'enhanceContrast', 'decodeCanvasEnhanced', 'WindowsWechat']) {
-    assert.ok(uploadBody.includes(kw), `页面缺少接收端微信跳转特性关键字: ${kw}`);
+  for (const kw of ['autoOpenCheck', 'openTargetBtn', 'renderQrPngDataUrl', 'weixin://', 'wxaurl\\.cn', 'MicroMessenger', 'zoomRange', 'zoomBar', 'enhanceContrast', 'decodeCanvasEnhanced', 'WindowsWechat', 'uploadQrOverlay', 'wxOverlay', 'wxScanLine', 'wxConnDot', 'clearQrBtn', '/api/clear']) {
+    assert.ok(uploadBody.includes(kw), `页面缺少特性关键字: ${kw}`);
   }
-  for (const oldKw of ['openWxBtn', 'autoWxCheck']) {
-    assert.ok(!uploadBody.includes(oldKw), `页面不应再包含已移除的上传端微信控件: ${oldKw}`);
+  for (const oldKw of ['openWxBtn', 'autoWxCheck', 'captureInput', 'albumInput', 'manualText', 'sendTextBtn', 'decodeImageFile']) {
+    assert.ok(!uploadBody.includes(oldKw), `页面不应再包含已移除的控件或函数: ${oldKw}`);
   }
 
   const jsQrRes = await callWorker(env, '/vendor/jsQR.js');
@@ -341,6 +341,43 @@ async function testE2eeWorkerAndDurableObject() {
   assert.equal(afterRestartData.seq, 1);
   assert.equal(afterRestartData.iv, wakeData.iv);
   assert.equal(afterRestartData.ct, wakeData.ct);
+
+  // 9. /api/clear 鉴权、长轮询唤醒与持久化校验
+  const clearNoAuth = await callWorker(env, '/api/clear', { method: 'POST' });
+  assert.equal(clearNoAuth.status, 403);
+
+  const waitClearPromise = callWorker(env, '/api/poll?since=1&timeout=5000', {
+    headers: { 'x-auth': authToken },
+  });
+  await new Promise((r) => setTimeout(r, 80));
+
+  const clearRes = await callWorker(env, '/api/clear', {
+    method: 'POST',
+    headers: { 'x-auth': authToken },
+  });
+  assert.equal(clearRes.status, 200);
+  const clearData = await clearRes.json();
+  assert.equal(clearData.ok, true);
+  assert.equal(clearData.seq, 2);
+  assert.equal(clearData.cleared, true);
+
+  const wakeClearRes = await waitClearPromise;
+  assert.equal(wakeClearRes.status, 200);
+  const wakeClearData = await wakeClearRes.json();
+  assert.equal(wakeClearData.seq, 2);
+  assert.equal(wakeClearData.iv, '');
+  assert.equal(wakeClearData.ct, '');
+  assert.equal(wakeClearData.cleared, true);
+
+  harness.recreateRoom();
+  const afterClearRestartRes = await callWorker(env, '/api/poll?since=0', {
+    headers: { 'x-auth': authToken },
+  });
+  assert.equal(afterClearRestartRes.status, 200);
+  const afterClearRestartData = await afterClearRestartRes.json();
+  assert.equal(afterClearRestartData.seq, 2);
+  assert.equal(afterClearRestartData.iv, '');
+  assert.equal(afterClearRestartData.ct, '');
 
   console.log('  ✓ [E2EE 加密闭环] Worker 路由、Durable Object 唤醒、AES-256-GCM 加解密与持久化全部通过');
 }

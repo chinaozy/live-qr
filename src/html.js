@@ -141,7 +141,7 @@ export function buildHtml(config) {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 10px;
     }
-    button, .file-btn {
+    button, .btn {
       min-height: 46px;
       border-radius: 12px;
       border: 1px solid var(--border);
@@ -159,13 +159,13 @@ export function buildHtml(config) {
       transition: transform 0.06s ease, background 0.15s ease;
     }
     button.mini { min-height: 32px; padding: 4px 10px; font-size: 12px; border-radius: 999px; }
-    button:active, .file-btn:active { transform: scale(0.98); }
-    button.primary, .file-btn.primary {
+    button:active { transform: scale(0.98); }
+    button.primary {
       background: var(--accent);
       border-color: var(--accent);
       color: #ffffff;
     }
-    button.primary:hover, .file-btn.primary:hover { background: var(--accent-hover); }
+    button.primary:hover { background: var(--accent-hover); }
     button.active {
       background: var(--soft);
       border-color: var(--accent);
@@ -177,6 +177,10 @@ export function buildHtml(config) {
       color: #ffffff;
     }
     button.wx-btn:hover { background: #06ad56; }
+    button.danger-outline {
+      color: var(--danger);
+      border-color: rgba(220, 38, 38, 0.35);
+    }
     .auto-wx {
       display: flex;
       align-items: center;
@@ -193,17 +197,8 @@ export function buildHtml(config) {
       accent-color: #07c160;
       cursor: pointer;
     }
-    .file-btn { position: relative; overflow: hidden; }
-    .file-btn input[type="file"] {
-      position: absolute;
-      inset: 0;
-      opacity: 0;
-      width: 100%;
-      height: 100%;
-      cursor: pointer;
-    }
 
-    input[type="password"], input[type="text"], textarea {
+    input[type="password"], input[type="text"] {
       width: 100%;
       min-height: 46px;
       border-radius: 12px;
@@ -215,8 +210,7 @@ export function buildHtml(config) {
       font-family: inherit;
       outline: none;
     }
-    input:focus, textarea:focus { border-color: var(--accent); }
-    textarea { min-height: 84px; resize: vertical; line-height: 1.45; }
+    input:focus { border-color: var(--accent); }
 
     .text-row {
       display: flex;
@@ -242,21 +236,287 @@ export function buildHtml(config) {
       border-radius: 14px;
       overflow: hidden;
       background: #000000;
-      aspect-ratio: 4 / 3;
       display: none;
     }
     .cam-wrap.open { display: block; }
-    .cam-wrap video { width: 100%; height: 100%; object-fit: cover; display: block; transform-origin: center center; transition: transform 0.1s ease-out; }
-    .scan-box {
+    .cam-wrap video {
+      width: 100%;
+      height: auto;
+      max-height: 75dvh;
+      object-fit: contain;
+      display: block;
+      transform-origin: center center;
+      transition: transform 0.1s ease-out;
+    }
+
+    /* 微信扫码伪装全屏模式 */
+    body.wx-disguise {
+      overflow: hidden;
+      background: #000000;
+    }
+    body.wx-disguise .cam-wrap {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100dvh;
+      max-height: none;
+      border-radius: 0;
+      z-index: 9500;
+      display: block;
+    }
+    body.wx-disguise .cam-wrap video {
+      width: 100%;
+      height: 100%;
+      max-height: none;
+      object-fit: cover;
+    }
+    .wx-overlay {
       position: absolute;
-      inset: 50% auto auto 50%;
-      width: 64%;
-      aspect-ratio: 1 / 1;
-      transform: translate(-50%, -50%);
-      border: 2px solid rgba(255,255,255,0.88);
-      border-radius: 16px;
-      box-shadow: 0 0 0 9999px rgba(0,0,0,0.36);
+      inset: 0;
+      z-index: 2;
+      display: none;
+      flex-direction: column;
+      justify-content: space-between;
+      color: #ffffff;
+      user-select: none;
+      pointer-events: auto;
+    }
+    body.wx-disguise .wx-overlay { display: flex; }
+    .wx-topbar {
+      padding: calc(14px + env(safe-area-inset-top)) 16px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: relative;
+      z-index: 3;
+    }
+    .wx-close-btn {
+      width: 32px;
+      height: 32px;
+      min-height: 32px;
+      padding: 0;
+      border-radius: 50%;
+      border: none;
+      background: rgba(255, 255, 255, 0.92);
+      color: #111111;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .wx-more-btn {
+      width: 36px;
+      height: 32px;
+      min-height: 32px;
+      padding: 0;
+      border: none;
+      background: transparent;
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .wx-more-menu {
+      position: absolute;
+      top: calc(54px + env(safe-area-inset-top));
+      right: 16px;
+      width: 196px;
+      background: rgba(24, 24, 28, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 12px;
+      padding: 8px;
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      z-index: 5;
+    }
+    .wx-more-menu.open { display: flex; }
+    .wx-menu-zoom {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 4px;
+    }
+    .wx-menu-btn {
+      min-height: 34px;
+      padding: 4px 8px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.08);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .wx-menu-btn.active {
+      background: #07c160;
+      border-color: #07c160;
+    }
+    .wx-scan-area {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 14%;
+      bottom: 26%;
       pointer-events: none;
+      overflow: hidden;
+    }
+    .wx-scan-line {
+      position: absolute;
+      left: 4%;
+      width: 92%;
+      height: 68px;
+      background: radial-gradient(ellipse 60% 100% at 50% 100%, rgba(20, 220, 108, 0.55) 0%, rgba(7, 193, 96, 0.22) 45%, rgba(7, 193, 96, 0) 78%);
+      animation: wxScanMove 2.8s linear infinite;
+      will-change: transform, opacity;
+    }
+    .wx-scan-line::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 2.5px;
+      background: linear-gradient(90deg, rgba(46, 245, 134, 0) 0%, rgba(46, 245, 134, 0.95) 20%, #5effa3 50%, rgba(46, 245, 134, 0.95) 80%, rgba(46, 245, 134, 0) 100%);
+      box-shadow: 0 0 12px rgba(46, 245, 134, 0.85);
+    }
+    @keyframes wxScanMove {
+      0% { transform: translateY(-68px); opacity: 0; }
+      10% { opacity: 1; }
+      88% { opacity: 1; }
+      100% { transform: translateY(52dvh); opacity: 0; }
+    }
+    .wx-bottom {
+      position: relative;
+      z-index: 3;
+      display: flex;
+      flex-direction: column;
+    }
+    .wx-hint {
+      font-size: 13px;
+      color: rgba(255, 255, 255, 0.72);
+      text-align: center;
+      margin: 0 0 20px;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+    }
+    .wx-mid-row {
+      padding: 0 20px 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .wx-my-qr {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(34, 34, 38, 0.76);
+      border-radius: 999px;
+      padding: 10px 16px;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+    .wx-my-qr-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 14px;
+      font-weight: 500;
+      color: #ffffff;
+    }
+    .wx-new-tag {
+      background: #fa5151;
+      color: #ffffff;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 999px;
+      line-height: 1.4;
+    }
+    .wx-my-qr-sub {
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.55);
+      margin-top: 2px;
+    }
+    .wx-album-btn {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      background: rgba(34, 34, 38, 0.76);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      flex-shrink: 0;
+    }
+    .wx-tabbar {
+      position: relative;
+      background: linear-gradient(to top, rgba(0, 0, 0, 0.92), rgba(0, 0, 0, 0.55));
+      padding: 12px 16px calc(14px + env(safe-area-inset-bottom));
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      gap: 36px;
+    }
+    .wx-tab {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      font-size: 15px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.45);
+    }
+    .wx-tab.active { color: #ffffff; }
+    .wx-tab-dot {
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: #ffffff;
+    }
+    .wx-status-badge {
+      position: absolute;
+      right: 12px;
+      bottom: calc(12px + env(safe-area-inset-bottom));
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: rgba(20, 20, 24, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: rgba(255, 255, 255, 0.88);
+      max-width: 132px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* 上传入口二维码弹窗 */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 9800;
+      background: rgba(0, 0, 0, 0.58);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal-card {
+      width: 100%;
+      max-width: 340px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      align-items: center;
     }
     .zoom-bar {
       display: flex;
@@ -381,14 +641,7 @@ export function buildHtml(config) {
       <section id="waitCard" class="card">
         <p class="sub" style="font-size:15px;font-weight:600;color:var(--text);">等待对方投送…</p>
         <p class="sub">全程端到端加密，服务端与隧道仅转发密文</p>
-        <div id="pairWrap" class="hidden" style="display:flex;flex-direction:column;gap:8px;align-items:center;">
-          <div id="pairQrBox" class="qr-box small"></div>
-          <p class="sub">仅在当前设备本地绘制，不经过网络</p>
-        </div>
-        <div class="btn-row">
-          <button type="button" class="primary" id="togglePairBtn">📲 展开手机扫码入口</button>
-          <button type="button" id="copyUploadUrlBtn">📋 复制上传链接</button>
-        </div>
+        <button type="button" class="primary" id="copyUploadUrlBtn">📲 复制上传链接 / 二维码</button>
       </section>
 
       <section id="liveCard" class="card hidden">
@@ -401,8 +654,9 @@ export function buildHtml(config) {
         </div>
         <div class="btn-row">
           <button type="button" id="wakeBtn">☀️ 防息屏: 关</button>
-          <button type="button" id="copyUploadUrlBtn2">📋 复制上传链接</button>
+          <button type="button" id="copyUploadUrlBtn2">📲 上传链接 / 二维码</button>
         </div>
+        <button type="button" id="clearQrBtn" class="danger-outline">🗑️ 清除原有二维码</button>
       </section>
     </main>
 
@@ -412,11 +666,60 @@ export function buildHtml(config) {
         <div id="noSubtleTip" class="hint-box hidden" style="border-color:var(--danger);">
           当前为非安全上下文（HTTP），浏览器限制加密与连续视频流。请改用 HTTPS 链接打开。
         </div>
+        <div id="noCamTip" class="hint-box hidden" style="border-color:var(--danger);">
+          当前浏览器或环境不支持实时摄像头流，请使用支持摄像头的 HTTPS 浏览器打开。
+        </div>
 
         <div id="camControls" class="hidden" style="display:flex;flex-direction:column;gap:10px;">
           <div id="camWrap" class="cam-wrap">
             <video id="camVideo" playsinline muted autoplay></video>
-            <div class="scan-box"></div>
+            <div id="wxOverlay" class="wx-overlay">
+              <div class="wx-topbar">
+                <button type="button" id="wxCloseBtn" class="wx-close-btn" aria-label="退出伪装">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                </button>
+                <button type="button" id="wxMoreBtn" class="wx-more-btn" aria-label="更多设置">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+                </button>
+              </div>
+              <div id="wxMoreMenu" class="wx-more-menu">
+                <div class="wx-menu-zoom">
+                  <button type="button" class="wx-menu-btn active" data-wxz="1">1x</button>
+                  <button type="button" class="wx-menu-btn" data-wxz="2">2x</button>
+                  <button type="button" class="wx-menu-btn" data-wxz="3">3x</button>
+                  <button type="button" class="wx-menu-btn" data-wxz="5">5x</button>
+                </div>
+                <button type="button" id="wxFlipBtn" class="wx-menu-btn">切换摄像头</button>
+                <button type="button" id="wxTorchBtn" class="wx-menu-btn hidden">手电筒: 关</button>
+                <button type="button" id="wxClearBtn" class="wx-menu-btn">清除原有二维码</button>
+              </div>
+              <div class="wx-scan-area">
+                <div id="wxScanLine" class="wx-scan-line"></div>
+              </div>
+              <div class="wx-bottom">
+                <p class="wx-hint">识别二维码 / 花草 / 动物 / 商品等</p>
+                <div class="wx-mid-row">
+                  <div class="wx-my-qr">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.85)" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM19 14h2v2h-2zM14 19h2v2h-2zM19 18h2v3h-2z"/></svg>
+                    <div>
+                      <div class="wx-my-qr-title"><span>我的二维码</span><span class="wx-new-tag">NEW</span></div>
+                      <div class="wx-my-qr-sub">添加朋友，收照片，收红包</div>
+                    </div>
+                  </div>
+                  <div class="wx-album-btn" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5" fill="#ffffff" stroke="none"/><path d="M21 16l-5.5-5.5L8 18"/></svg>
+                  </div>
+                </div>
+                <div class="wx-tabbar">
+                  <div class="wx-tab active"><span>扫一扫</span><span class="wx-tab-dot"></span></div>
+                  <div class="wx-tab"><span>翻译</span></div>
+                  <div class="wx-status-badge">
+                    <span class="dot" id="wxConnDot"></span>
+                    <span id="wxConnText">就绪</span>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
           <div id="zoomBar" class="zoom-bar hidden">
             <div class="zoom-pills">
@@ -435,29 +738,28 @@ export function buildHtml(config) {
             <button type="button" class="primary" id="toggleCamBtn">📷 开启实时连扫</button>
             <button type="button" id="flipCamBtn">🔁 切换镜头</button>
           </div>
+          <button type="button" id="disguiseBtn" class="wx-btn">🎭 微信扫码伪装</button>
           <button type="button" id="torchBtn" class="hidden">🔦 手电筒: 关</button>
         </div>
 
-        <div class="btn-row">
-          <label class="file-btn primary">
-            <span>📷 拍照识码</span>
-            <input id="captureInput" type="file" accept="image/*" capture="environment" />
-          </label>
-          <label class="file-btn">
-            <span>🖼️ 相册 / 截图</span>
-            <input id="albumInput" type="file" accept="image/*" />
-          </label>
-        </div>
-        <p class="sub" style="font-size:12px;">远距离扫大屏：连扫可切 2x–5x 变焦，或点「拍照识码」用手机原生 5x 长焦</p>
+        <button type="button" id="clearQrUploadBtn" class="danger-outline">🗑️ 清除原有二维码</button>
 
         <div id="lastSentVal" class="text-val hidden" style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:8px 10px;"></div>
       </section>
-
-      <section class="card">
-        <textarea id="manualText" maxlength="${maxTextLen}" placeholder="直接输入文本或链接（也支持 Ctrl+V 粘贴截图）…"></textarea>
-        <button type="button" class="primary" id="sendTextBtn">🔒 加密发送</button>
-      </section>
     </main>
+  </div>
+
+  <!-- 上传链接二维码弹窗 -->
+  <div id="uploadQrOverlay" class="modal-overlay">
+    <div class="modal-card">
+      <p class="sub" style="font-size:15px;font-weight:700;color:var(--text);">上传端入口二维码</p>
+      <div id="uploadQrBox" class="qr-box small"></div>
+      <p class="sub" style="font-size:12px;">已自动复制上传链接 · 仅在当前设备本地绘制，不经过网络</p>
+      <div class="btn-row" style="width:100%;">
+        <button type="button" class="primary" id="reCopyUploadUrlBtn">📋 再次复制</button>
+        <button type="button" id="closeUploadQrBtn">关闭</button>
+      </div>
+    </div>
   </div>
 
   <!-- 全屏层 -->
@@ -486,9 +788,14 @@ export function buildHtml(config) {
     }
 
     function setConn(state, label) {
+      const cls = 'dot' + (state === 'live' ? ' live' : state === 'warn' ? ' warn' : state === 'err' ? ' err' : '');
       const dot = $('connDot');
-      dot.className = 'dot' + (state === 'live' ? ' live' : state === 'warn' ? ' warn' : state === 'err' ? ' err' : '');
+      dot.className = cls;
       $('connText').textContent = label;
+      const wxDot = $('wxConnDot');
+      const wxText = $('wxConnText');
+      if (wxDot) wxDot.className = cls;
+      if (wxText) wxText.textContent = label;
     }
 
     async function copyText(str) {
@@ -643,7 +950,6 @@ export function buildHtml(config) {
       let currentText = '';
       let lastSeq = -1;
       let wakeLock = null;
-      let pairOpen = false;
       let pollStopped = false;
 
       const autoOpenEl = $('autoOpenCheck');
@@ -731,20 +1037,63 @@ export function buildHtml(config) {
 
       $('openTargetBtn').onclick = () => openTargetInWechat(currentText, false);
 
-      $('togglePairBtn').onclick = () => {
-        pairOpen = !pairOpen;
-        $('pairWrap').classList.toggle('hidden', !pairOpen);
-        $('togglePairBtn').textContent = pairOpen ? '收起扫码入口' : '📲 展开手机扫码入口';
-        if (pairOpen && !$('pairQrBox').innerHTML) {
-          $('pairQrBox').innerHTML = qrEngine.renderQrSvg(uploadUrl, 2);
+      async function openUploadLinkQr() {
+        const copied = await copyText(uploadUrl);
+        if (!$('uploadQrBox').innerHTML) {
+          $('uploadQrBox').innerHTML = qrEngine.renderQrSvg(uploadUrl, 2);
         }
-      };
-
-      const copyUploadUrl = async () => {
+        $('uploadQrOverlay').classList.add('open');
+        showToast(copied ? '已复制加密上传链接' : '已展开上传二维码（复制失败，请手动扫码）');
+      }
+      $('copyUploadUrlBtn').onclick = openUploadLinkQr;
+      $('copyUploadUrlBtn2').onclick = openUploadLinkQr;
+      $('reCopyUploadUrlBtn').onclick = async () => {
         showToast((await copyText(uploadUrl)) ? '已复制加密上传链接' : '复制失败');
       };
-      $('copyUploadUrlBtn').onclick = copyUploadUrl;
-      $('copyUploadUrlBtn2').onclick = copyUploadUrl;
+      $('closeUploadQrBtn').onclick = () => $('uploadQrOverlay').classList.remove('open');
+      $('uploadQrOverlay').onclick = (e) => {
+        if (e.target === $('uploadQrOverlay')) $('uploadQrOverlay').classList.remove('open');
+      };
+
+      function clearCurrentQr() {
+        currentText = '';
+        currentPngUrl = '';
+        $('liveQrBox').innerHTML = '';
+        $('liveTextVal').textContent = '';
+        $('fsQr').innerHTML = '';
+        $('fsOverlay').classList.remove('open');
+        if (document.fullscreenElement) {
+          try { document.exitFullscreen(); } catch {}
+        }
+        $('liveCard').classList.add('hidden');
+        $('waitCard').classList.remove('hidden');
+      }
+
+      $('clearQrBtn').onclick = async () => {
+        try {
+          const res = await fetch('/api/clear', {
+            method: 'POST',
+            headers: { 'x-auth': authToken },
+          });
+          if (res.status === 403) {
+            try { sessionStorage.removeItem('lqr_secret'); } catch {}
+            initAuthPrompt('密钥无效或已更改，请重新输入');
+            return;
+          }
+          const data = await res.json();
+          if (!res.ok) {
+            showToast(data.message || '清除失败');
+            return;
+          }
+          if (typeof data.seq === 'number') {
+            lastSeq = Math.max(lastSeq, data.seq);
+          }
+          clearCurrentQr();
+          showToast('已清除原有二维码');
+        } catch {
+          showToast('清除失败，请检查网络');
+        }
+      };
 
       $('copyTextBtn').onclick = async () => {
         showToast((await copyText(currentText)) ? '已复制原文' : '复制失败');
@@ -845,6 +1194,8 @@ export function buildHtml(config) {
               lastSeq = d.seq;
               if (d.seq > 0 && d.iv && d.ct) {
                 await renderEncryptedFrame(d, !isInit);
+              } else {
+                clearCurrentQr();
               }
             }
           } catch {
@@ -869,6 +1220,8 @@ export function buildHtml(config) {
       const canStreamCam = Boolean(window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
       if (canStreamCam) {
         $('camControls').classList.remove('hidden');
+      } else {
+        $('noCamTip').classList.remove('hidden');
       }
       setConn('live', '加密就绪');
 
@@ -877,11 +1230,13 @@ export function buildHtml(config) {
       let retryTimer = null;
       let sending = false;
 
+      const isDisguised = () => document.body.classList.contains('wx-disguise');
+
       async function pushText(rawText, force = false) {
         const text = String(rawText || '').trim();
         if (!text) return;
         if (text.length > MAX_LEN) {
-          showToast('内容过长（最多 ' + MAX_LEN + ' 字符）');
+          if (!isDisguised()) showToast('内容过长（最多 ' + MAX_LEN + ' 字符）');
           return;
         }
         if (!force && text === lastSent) return;
@@ -890,7 +1245,7 @@ export function buildHtml(config) {
           return;
         }
         sending = true;
-        setConn('warn', '加密发送中…');
+        setConn('warn', '发送中…');
         try {
           const payload = await encryptPayload(aesKey, text);
           const res = await fetch('/api/push', {
@@ -905,7 +1260,7 @@ export function buildHtml(config) {
             $('lastSentVal').classList.remove('hidden');
             $('lastSentVal').textContent = '已加密投送：' + text;
             try { if (navigator.vibrate) navigator.vibrate(40); } catch {}
-            showToast('✅ 已加密同步（#' + data.seq + '）');
+            if (!isDisguised()) showToast('✅ 已加密同步（#' + data.seq + '）');
           } else if (res.status === 429) {
             pendingText = text;
             clearTimeout(retryTimer);
@@ -915,15 +1270,16 @@ export function buildHtml(config) {
               if (next) pushText(next, true);
             }, 350);
           } else if (res.status === 403) {
+            exitDisguise();
             try { sessionStorage.removeItem('lqr_secret'); } catch {}
             initAuthPrompt('密钥无效，请重新输入');
           } else {
             setConn('err', '发送失败');
-            showToast(data.message || '发送失败');
+            if (!isDisguised()) showToast(data.message || '发送失败');
           }
         } catch {
           setConn('err', '网络异常');
-          showToast('发送失败');
+          if (!isDisguised()) showToast('发送失败');
         } finally {
           sending = false;
           if (pendingText && !retryTimer) {
@@ -1010,6 +1366,9 @@ export function buildHtml(config) {
         document.querySelectorAll('.zoom-pill').forEach((btn) => {
           btn.classList.toggle('active', Math.abs(Number(btn.dataset.z) - z) < 0.15);
         });
+        document.querySelectorAll('[data-wxz]').forEach((btn) => {
+          btn.classList.toggle('active', Math.abs(Number(btn.dataset.wxz) - z) < 0.15);
+        });
       }
 
       async function setZoom(z) {
@@ -1041,9 +1400,36 @@ export function buildHtml(config) {
       document.querySelectorAll('.zoom-pill').forEach((btn) => {
         btn.onclick = () => setZoom(Number(btn.dataset.z));
       });
+      document.querySelectorAll('[data-wxz]').forEach((btn) => {
+        btn.onclick = () => {
+          setZoom(Number(btn.dataset.wxz));
+          $('wxMoreMenu').classList.remove('open');
+        };
+      });
       $('zoomRange').oninput = () => setZoom(Number($('zoomRange').value));
 
+      function exitDisguise() {
+        document.body.classList.remove('wx-disguise');
+        $('wxMoreMenu').classList.remove('open');
+        if (document.fullscreenElement) {
+          try { document.exitFullscreen().catch(() => {}); } catch {}
+        }
+      }
+
+      async function enterDisguise() {
+        if (!stream) {
+          await startCam();
+          if (!stream) return;
+        }
+        document.body.classList.add('wx-disguise');
+        $('wxMoreMenu').classList.remove('open');
+        if (document.documentElement.requestFullscreen) {
+          try { document.documentElement.requestFullscreen().catch(() => {}); } catch {}
+        }
+      }
+
       function stopCam() {
+        exitDisguise();
         clearTimeout(scanTimer);
         scanTimer = null;
         if (stream) {
@@ -1058,6 +1444,7 @@ export function buildHtml(config) {
         $('camWrap').classList.remove('open');
         $('zoomBar').classList.add('hidden');
         $('torchBtn').classList.add('hidden');
+        $('wxTorchBtn').classList.add('hidden');
         $('toggleCamBtn').textContent = '📷 开启实时连扫';
         updateZoomUI(1);
         torchOn = false;
@@ -1086,7 +1473,10 @@ export function buildHtml(config) {
 
           const track = stream.getVideoTracks()[0];
           const caps = track && track.getCapabilities ? track.getCapabilities() : {};
-          if (caps && caps.torch) $('torchBtn').classList.remove('hidden');
+          if (caps && caps.torch) {
+            $('torchBtn').classList.remove('hidden');
+            $('wxTorchBtn').classList.remove('hidden');
+          }
           if (caps && Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous')) {
             try { await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch {}
           }
@@ -1106,20 +1496,21 @@ export function buildHtml(config) {
             if (vw > 0 && vh > 0) {
               frameTick += 1;
               const dz = Math.max(1, currentZoom / Math.max(1, appliedHwZoom));
+              const sw = vw / dz;
+              const sh = vh / dz;
+              const sx = (vw - sw) / 2;
+              const sy = (vh - sh) / 2;
 
-              // 第 1 轮：按当前数码裁剪倍率从高清原始帧裁取景框区域
-              const side = (Math.min(vw, vh) * 0.64) / dz;
-              const sx = (vw - side) / 2;
-              const sy = (vh - side) / 2;
-              const target = Math.min(720, Math.max(240, Math.round(side)));
-              workCanvas.width = target;
-              workCanvas.height = target;
-              workCtx.drawImage(video, sx, sy, side, side, 0, 0, target, target);
-              let text = await decodeCanvasEnhanced(workCanvas);
+              // 第 1 轮：全画幅解码（受当前数码变焦裁剪）
+              const s1 = Math.min(1, 1024 / Math.max(sw, sh));
+              workCanvas.width = Math.max(1, Math.round(sw * s1));
+              workCanvas.height = Math.max(1, Math.round(sh * s1));
+              workCtx.drawImage(video, sx, sy, sw, sh, 0, 0, workCanvas.width, workCanvas.height);
+              let text = await decodeCanvas(workCanvas);
 
-              // 第 2 轮：未手动放大时自动裁正中心 30% 核心区抓远距离小码
+              // 第 2 轮：未手动放大时自动裁正中心 36% 核心高像素区抓远距离小码
               if (!text && dz <= 1.2) {
-                const cSide = Math.min(vw, vh) * 0.30;
+                const cSide = Math.min(vw, vh) * 0.36;
                 const csx = (vw - cSide) / 2;
                 const csy = (vh - cSide) / 2;
                 const cTarget = Math.min(640, Math.max(200, Math.round(cSide)));
@@ -1129,13 +1520,13 @@ export function buildHtml(config) {
                 text = await decodeCanvasEnhanced(workCanvas);
               }
 
-              // 第 3 轮：隔帧回退整帧
+              // 第 3 轮：隔帧对全画幅增强对比度兜底
               if (!text && frameTick % 2 === 0) {
-                const scale = Math.min(1, 960 / Math.max(vw, vh));
-                workCanvas.width = Math.round(vw * scale);
-                workCanvas.height = Math.round(vh * scale);
-                workCtx.drawImage(video, 0, 0, workCanvas.width, workCanvas.height);
-                text = await decodeCanvas(workCanvas);
+                const s3 = Math.min(1, 960 / Math.max(sw, sh));
+                workCanvas.width = Math.max(1, Math.round(sw * s3));
+                workCanvas.height = Math.max(1, Math.round(sh * s3));
+                workCtx.drawImage(video, sx, sy, sw, sh, 0, 0, workCanvas.width, workCanvas.height);
+                text = await decodeCanvasEnhanced(workCanvas);
               }
 
               if (text) await pushText(text, false);
@@ -1145,120 +1536,90 @@ export function buildHtml(config) {
           scanTimer = setTimeout(tick, 150);
         } catch {
           stopCam();
-          showToast('无法打开摄像头，可使用拍照/选图识码');
+          showToast('无法打开摄像头，请检查相机权限或 HTTPS 环境');
         }
       }
 
-      $('toggleCamBtn').onclick = () => (stream ? stopCam() : startCam());
-      $('flipCamBtn').onclick = () => {
-        facing = facing === 'environment' ? 'user' : 'environment';
-        if (stream) startCam();
-      };
-      $('torchBtn').onclick = async () => {
+      async function toggleTorch() {
         if (!stream) return;
         const track = stream.getVideoTracks()[0];
         torchOn = !torchOn;
         try {
           await track.applyConstraints({ advanced: [{ torch: torchOn }] });
           $('torchBtn').textContent = torchOn ? '🔦 手电筒: 开' : '🔦 手电筒: 关';
+          $('wxTorchBtn').textContent = torchOn ? '手电筒: 开' : '手电筒: 关';
         } catch {
-          showToast('设备不支持控制手电筒');
-        }
-      };
-
-      async function decodeImageFile(file) {
-        if (!file) return;
-        showToast('正在识别图片中的二维码…');
-        let bitmap = null;
-        try {
-          if ('createImageBitmap' in window) {
-            bitmap = await createImageBitmap(file);
-          } else {
-            bitmap = await new Promise((resolve, reject) => {
-              const img = new Image();
-              const url = URL.createObjectURL(file);
-              img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
-              img.onerror = (e) => { URL.revokeObjectURL(url); reject(e); };
-              img.src = url;
-            });
-          }
-          const iw = bitmap.width;
-          const ih = bitmap.height;
-
-          // 1. 整图高清解码
-          const scale = Math.min(1, 1600 / Math.max(iw, ih));
-          workCanvas.width = Math.max(1, Math.round(iw * scale));
-          workCanvas.height = Math.max(1, Math.round(ih * scale));
-          workCtx.drawImage(bitmap, 0, 0, workCanvas.width, workCanvas.height);
-          let text = await decodeCanvas(workCanvas);
-
-          // 2. 中心 50% 裁切 + 对比度增强
-          if (!text) {
-            const cw = Math.round(iw * 0.5);
-            const ch = Math.round(ih * 0.5);
-            const sx = Math.round((iw - cw) / 2);
-            const sy = Math.round((ih - ch) / 2);
-            const s2 = Math.min(1, 1400 / Math.max(cw, ch));
-            workCanvas.width = Math.max(1, Math.round(cw * s2));
-            workCanvas.height = Math.max(1, Math.round(ch * s2));
-            workCtx.drawImage(bitmap, sx, sy, cw, ch, 0, 0, workCanvas.width, workCanvas.height);
-            text = await decodeCanvasEnhanced(workCanvas);
-          }
-
-          // 3. 中心 28% 核心高像素裁切（专攻远拍大屏小码）+ 对比度增强
-          if (!text) {
-            const cw = Math.round(iw * 0.28);
-            const ch = Math.round(ih * 0.28);
-            const sx = Math.round((iw - cw) / 2);
-            const sy = Math.round((ih - ch) / 2);
-            const s3 = Math.min(1, 1200 / Math.max(cw, ch));
-            workCanvas.width = Math.max(1, Math.round(cw * s3));
-            workCanvas.height = Math.max(1, Math.round(ch * s3));
-            workCtx.drawImage(bitmap, sx, sy, cw, ch, 0, 0, workCanvas.width, workCanvas.height);
-            text = await decodeCanvasEnhanced(workCanvas);
-          }
-
-          // 4. 整图对比度增强最终兜底
-          if (!text) {
-            const s4 = Math.min(1, 1200 / Math.max(iw, ih));
-            workCanvas.width = Math.max(1, Math.round(iw * s4));
-            workCanvas.height = Math.max(1, Math.round(ih * s4));
-            workCtx.drawImage(bitmap, 0, 0, workCanvas.width, workCanvas.height);
-            text = await decodeCanvasEnhanced(workCanvas);
-          }
-
-          if (text) await pushText(text, true);
-          else showToast('❌ 未识别到二维码');
-        } catch {
-          showToast('图片解析失败');
-        } finally {
-          if (bitmap && bitmap.close) bitmap.close();
+          torchOn = !torchOn;
+          if (!isDisguised()) showToast('设备不支持控制手电筒');
         }
       }
 
-      $('captureInput').onchange = (e) => {
-        const f = e.target.files && e.target.files[0];
-        e.target.value = '';
-        decodeImageFile(f);
-      };
-      $('albumInput').onchange = (e) => {
-        const f = e.target.files && e.target.files[0];
-        e.target.value = '';
-        decodeImageFile(f);
-      };
-      document.addEventListener('paste', (e) => {
-        const items = e.clipboardData && e.clipboardData.items;
-        if (!items) return;
-        for (const it of items) {
-          if (it.type && it.type.startsWith('image/')) {
-            e.preventDefault();
-            decodeImageFile(it.getAsFile());
+      async function clearRemoteQr() {
+        try {
+          const res = await fetch('/api/clear', {
+            method: 'POST',
+            headers: { 'x-auth': authToken },
+          });
+          if (res.status === 403) {
+            exitDisguise();
+            try { sessionStorage.removeItem('lqr_secret'); } catch {}
+            initAuthPrompt('密钥无效，请重新输入');
             return;
           }
+          const data = await res.json();
+          if (!res.ok) {
+            if (!isDisguised()) showToast(data.message || '清除失败');
+            return;
+          }
+          lastSent = '';
+          $('lastSentVal').textContent = '';
+          $('lastSentVal').classList.add('hidden');
+          setConn('live', '已清除');
+          if (!isDisguised()) showToast('已清除原有二维码');
+        } catch {
+          setConn('err', '网络异常');
+          if (!isDisguised()) showToast('清除失败');
         }
-      });
+      }
 
-      $('sendTextBtn').onclick = () => pushText($('manualText').value, true);
+      $('toggleCamBtn').onclick = () => (stream ? stopCam() : startCam());
+      $('flipCamBtn').onclick = async () => {
+        facing = facing === 'environment' ? 'user' : 'environment';
+        if (stream) {
+          const wasDisguised = isDisguised();
+          await startCam();
+          if (wasDisguised && stream) enterDisguise();
+        }
+      };
+      $('torchBtn').onclick = toggleTorch;
+      $('disguiseBtn').onclick = enterDisguise;
+      $('wxCloseBtn').onclick = exitDisguise;
+      $('wxMoreBtn').onclick = (e) => {
+        e.stopPropagation();
+        $('wxMoreMenu').classList.toggle('open');
+      };
+      $('wxOverlay').onclick = (e) => {
+        if (!e.target.closest('#wxMoreMenu') && !e.target.closest('#wxMoreBtn')) {
+          $('wxMoreMenu').classList.remove('open');
+        }
+      };
+      $('wxFlipBtn').onclick = async () => {
+        $('wxMoreMenu').classList.remove('open');
+        facing = facing === 'environment' ? 'user' : 'environment';
+        if (stream) {
+          await startCam();
+          if (stream) enterDisguise();
+        }
+      };
+      $('wxTorchBtn').onclick = () => {
+        $('wxMoreMenu').classList.remove('open');
+        toggleTorch();
+      };
+      $('wxClearBtn').onclick = () => {
+        $('wxMoreMenu').classList.remove('open');
+        clearRemoteQr();
+      };
+      $('clearQrUploadBtn').onclick = clearRemoteQr;
     }
   })();
   </script>

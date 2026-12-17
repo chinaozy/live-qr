@@ -31,7 +31,7 @@ export default {
     }
 
     if (
-      (request.method === 'POST' && p === '/api/push') ||
+      (request.method === 'POST' && (p === '/api/push' || p === '/api/clear')) ||
       (request.method === 'GET' && (p === '/api/poll' || p === '/healthz'))
     ) {
       const id = env.RELAY_ROOM.idFromName('global');
