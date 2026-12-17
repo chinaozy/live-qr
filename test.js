@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { webcrypto } from 'node:crypto';
 import worker, { RelayRoom } from './src/worker.js';
+import { createNodeServer } from './src/server.js';
 import { QR_ENGINE_SOURCE } from './src/qr.js';
 import { deriveAuthToken, timingSafeEqual } from './src/crypto.js';
 
@@ -382,11 +384,157 @@ async function testE2eeWorkerAndDurableObject() {
   console.log('  ✓ [E2EE 加密闭环] Worker 路由、Durable Object 唤醒、AES-256-GCM 加解密与持久化全部通过');
 }
 
+async function testNodeServerAndPersistence() {
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'live-qr-node-test-'));
+  const stateFile = path.join(tmpDir, 'nested', 'state.json');
+  const secret = 'node-server-test-secret-2026';
+  const authToken = await deriveAuthToken(secret);
+  const aesKey = await deriveWebAesKey(secret);
+
+  const baseEnv = {
+    SECRET: secret,
+    HOST: '127.0.0.1',
+    PORT: '0',
+    STATE_FILE: stateFile,
+    MAX_TEXT_LENGTH: '2000',
+    MAX_VIEWERS: '50',
+    PUSH_RATE_LIMIT: '10',
+    POLL_RATE_LIMIT: '300',
+    AUTH_FAIL_LIMIT: '2',
+  };
+
+  let srv = null;
+  try {
+    // 1. 静态路由、页面路由、404、/healthz 与真实 HTTP E2EE 长轮询唤醒
+    srv = await createNodeServer(baseEnv);
+    const baseUrl = `http://127.0.0.1:${srv.address.port}`;
+
+    const [homeRes, uploadRes, jsQrRes, headersRes, healthRes, notFoundRes] = await Promise.all([
+      fetch(`${baseUrl}/`),
+      fetch(`${baseUrl}/u`),
+      fetch(`${baseUrl}/vendor/jsQR.js`),
+      fetch(`${baseUrl}/_headers`),
+      fetch(`${baseUrl}/healthz`),
+      fetch(`${baseUrl}/not-exist-route`),
+    ]);
+
+    assert.equal(homeRes.status, 200);
+    assert.match(homeRes.headers.get('content-type') || '', /text\/html/);
+    assert.equal(uploadRes.status, 200);
+    assert.equal(jsQrRes.status, 200);
+    assert.match(jsQrRes.headers.get('cache-control') || '', /max-age=86400/);
+    assert.ok((await jsQrRes.text()).length > 100000);
+    assert.equal(headersRes.status, 404);
+    assert.equal(healthRes.status, 200);
+    assert.equal((await healthRes.json()).configured, true);
+    assert.equal(notFoundRes.status, 404);
+    assert.equal((await notFoundRes.json()).error, 'NOT_FOUND');
+
+    const plain = 'https://node.example.com/qr?msg=你好NodeJS';
+    const encPayload = await webEncrypt(aesKey, plain);
+
+    const pollPromise = fetch(`${baseUrl}/api/poll?since=0&timeout=5000`, {
+      headers: { 'x-auth': authToken },
+    });
+    await new Promise((r) => setTimeout(r, 60));
+
+    const pushRes = await fetch(`${baseUrl}/api/push`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-auth': authToken },
+      body: JSON.stringify(encPayload),
+    });
+    assert.equal(pushRes.status, 200);
+    assert.equal((await pushRes.json()).seq, 1);
+
+    const wakeRes = await pollPromise;
+    assert.equal(wakeRes.status, 200);
+    const wakeData = await wakeRes.json();
+    assert.equal(wakeData.seq, 1);
+    assert.equal(await webDecrypt(aesKey, wakeData.iv, wakeData.ct), plain);
+
+    // 2. TRUST_PROXY=false 时伪造 X-Forwarded-For 不能绕过 AUTH_FAIL_LIMIT
+    const fail1 = await fetch(`${baseUrl}/api/poll?since=0`, {
+      headers: { 'x-auth': 'bad-1', 'x-forwarded-for': '198.51.100.1' },
+    });
+    const fail2 = await fetch(`${baseUrl}/api/poll?since=0`, {
+      headers: { 'x-auth': 'bad-2', 'x-forwarded-for': '198.51.100.2' },
+    });
+    const fail3 = await fetch(`${baseUrl}/api/poll?since=0`, {
+      headers: { 'x-auth': 'bad-3', 'x-forwarded-for': '198.51.100.3' },
+    });
+    assert.equal(fail1.status, 403);
+    assert.equal(fail2.status, 403);
+    assert.equal(fail3.status, 429);
+
+    // 3. 优雅关闭（存在活跃长轮询连接时应迅速退出，不卡死）
+    const activePoll = fetch(`${baseUrl}/api/poll?since=1&timeout=20000`, {
+      headers: { 'x-auth': authToken },
+    });
+    await new Promise((r) => setTimeout(r, 50));
+    const closeStart = Date.now();
+    await srv.close();
+    const closeElapsed = Date.now() - closeStart;
+    assert.ok(closeElapsed < 2000, `优雅关闭耗时过长: ${closeElapsed}ms`);
+    const activePollRes = await activePoll;
+    assert.equal(activePollRes.status, 200);
+    assert.equal((await activePollRes.json()).unchanged, true);
+    srv = null;
+
+    // 4. 重启后从 JSON 文件恢复状态 + TRUST_PROXY=true 分 IP 限流隔离 + /api/clear
+    srv = await createNodeServer({ ...baseEnv, TRUST_PROXY: 'true' });
+    const baseUrl2 = `http://127.0.0.1:${srv.address.port}`;
+
+    const restoredRes = await fetch(`${baseUrl2}/api/poll?since=0`, {
+      headers: { 'x-auth': authToken },
+    });
+    assert.equal(restoredRes.status, 200);
+    const restored = await restoredRes.json();
+    assert.equal(restored.seq, 1);
+    assert.equal(restored.iv, wakeData.iv);
+    assert.equal(restored.ct, wakeData.ct);
+
+    // TRUST_PROXY=true 时不同 X-Forwarded-For 拥有独立配额
+    for (const ip of ['203.0.113.10', '203.0.113.11', '203.0.113.12']) {
+      const r = await fetch(`${baseUrl2}/api/poll?since=0`, {
+        headers: { 'x-auth': 'wrong', 'x-forwarded-for': ip },
+      });
+      assert.equal(r.status, 403);
+    }
+
+    const clearRes = await fetch(`${baseUrl2}/api/clear`, {
+      method: 'POST',
+      headers: { 'x-auth': authToken },
+    });
+    assert.equal(clearRes.status, 200);
+    assert.equal((await clearRes.json()).seq, 2);
+    await srv.close();
+    srv = null;
+
+    // 5. 纯内存模式（STATE_FILE: ''）不读取或不写入磁盘文件
+    srv = await createNodeServer({ ...baseEnv, STATE_FILE: '' });
+    const memUrl = `http://127.0.0.1:${srv.address.port}`;
+    const memInit = await fetch(`${memUrl}/api/poll?since=-1`, {
+      headers: { 'x-auth': authToken },
+    });
+    assert.equal((await memInit.json()).seq, 0);
+    await srv.close();
+    srv = null;
+
+    console.log('  ✓ [Node.js 服务器] 路由、E2EE 长轮询、JSON 原子持久化、纯内存模式、代理限流与优雅退出全部通过');
+  } finally {
+    if (srv) {
+      await srv.close().catch(() => {});
+    }
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
+}
+
 async function main() {
-  console.log('开始运行 Live-QR (Cloudflare Workers) 测试…');
+  console.log('开始运行 Live-QR (Cloudflare Workers + Node.js) 测试…');
   testQrEncoderClosedLoop();
   await testCryptoAndMissingSecret();
   await testE2eeWorkerAndDurableObject();
+  await testNodeServerAndPersistence();
   console.log('全部测试通过！');
 }
 

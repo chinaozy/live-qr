@@ -32,7 +32,19 @@ async function readJsonBody(request, limit = MAX_BODY_BYTES) {
   }
 }
 
-function clientIp(request) {
+function clientIp(request, options) {
+  if (options && typeof options.trustProxy === 'boolean') {
+    if (options.trustProxy) {
+      const cfIp = request.headers.get('cf-connecting-ip');
+      if (cfIp) return cfIp.trim();
+      const xff = request.headers.get('x-forwarded-for');
+      if (xff) return xff.split(',')[0].trim();
+      const realIp = request.headers.get('x-real-ip');
+      if (realIp) return realIp.trim();
+    }
+    return options.clientIp ? String(options.clientIp).trim() : 'unknown';
+  }
+
   const cfIp = request.headers.get('cf-connecting-ip');
   if (cfIp) return cfIp.trim();
   const xff = request.headers.get('x-forwarded-for');
@@ -77,14 +89,14 @@ export class RelayRoom {
     return token;
   }
 
-  _hitRateLimit(prefix, request, maxPerMin) {
+  _hitRateLimit(prefix, request, maxPerMin, options) {
     const now = Date.now();
     if (this.ipBuckets.size > 1000) {
       for (const [k, b] of this.ipBuckets) {
         if (now > b.resetAt) this.ipBuckets.delete(k);
       }
     }
-    const key = `${prefix}:${clientIp(request)}`;
+    const key = `${prefix}:${clientIp(request, options)}`;
     const bucket = this.ipBuckets.get(key);
     if (!bucket || now > bucket.resetAt) {
       this.ipBuckets.set(key, { count: 1, resetAt: now + 60000 });
@@ -114,7 +126,16 @@ export class RelayRoom {
     }
   }
 
-  async fetch(request) {
+  close() {
+    this._flushPollers({
+      ok: true,
+      unchanged: true,
+      seq: this.state.seq,
+      viewers: 0,
+    });
+  }
+
+  async fetch(request, options = {}) {
     try {
       const url = new URL(request.url);
       const p = url.pathname;
@@ -133,14 +154,14 @@ export class RelayRoom {
         if (!cfg.secret) {
           return jsonResponse(503, {
             error: 'SECRET_NOT_CONFIGURED',
-            message: '服务端未配置 SECRET，请先通过 wrangler secret put SECRET 设置',
+            message: '服务端未配置 SECRET，请先设置环境变量 SECRET',
           });
         }
 
         const expectedToken = await this._getAuthToken(cfg.secret);
         const actualToken = request.headers.get('x-auth');
         if (!timingSafeEqual(expectedToken, actualToken)) {
-          if (!this._hitRateLimit('fail', request, cfg.authFailPerMin)) {
+          if (!this._hitRateLimit('fail', request, cfg.authFailPerMin, options)) {
             return jsonResponse(429, { error: 'RATE_LIMITED', message: '请求过于频繁' });
           }
           return jsonResponse(403, { error: 'UNAUTHORIZED', message: '密钥校验失败' });
@@ -206,7 +227,7 @@ export class RelayRoom {
       }
 
       if (request.method === 'GET' && p === '/api/poll') {
-        if (!this._hitRateLimit('poll', request, cfg.pollPerMin)) {
+        if (!this._hitRateLimit('poll', request, cfg.pollPerMin, options)) {
           return jsonResponse(429, { error: 'RATE_LIMITED', message: '轮询过于频繁' });
         }
 

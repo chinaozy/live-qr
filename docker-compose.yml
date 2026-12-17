@@ -1,0 +1,15 @@
+services:
+  live-qr:
+    build: .
+    container_name: live-qr
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      HOST: 0.0.0.0
+      PORT: 8787
+      STATE_FILE: /app/data/state.json
+    ports:
+      - "${PORT:-8787}:8787"
+    volumes:
+      - ./data:/app/data
